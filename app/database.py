@@ -1,18 +1,22 @@
 import os
 
+from dotenv import load_dotenv
 from prometheus_client import REGISTRY
 
-from app.db_metrics import InstrumentedSqliteDatabase, SqliteStatsCollector
+from app.db_metrics import InstrumentedPostgresqlDatabase, PostgresStatsCollector
 
-DB_PATH = os.environ.get("LIBRARY_DB_PATH", "library.db")
+# create_app() also calls this, but only after this module has been imported,
+# which would be too late for a DATABASE_URL set in .env.
+load_dotenv()
 
-db = InstrumentedSqliteDatabase(
-    DB_PATH,
-    pragmas={
-        "journal_mode": "wal",
-        "foreign_keys": 1,
-    },
+# The default matches the `postgres` service in compose.yaml, as seen from the
+# host, so `python run.py` works without any configuration.
+DATABASE_URL = os.environ.get(
+    "DATABASE_URL", "postgresql://library:library@localhost:5432/library"
 )
 
-# Surfaces db_file_size_bytes and db_table_rows at scrape time.
-REGISTRY.register(SqliteStatsCollector(DB_PATH))
+# peewee hands a postgresql:// string straight to the driver as its DSN.
+db = InstrumentedPostgresqlDatabase(DATABASE_URL, connect_timeout=10)
+
+# Surfaces db_size_bytes and db_table_rows at scrape time.
+REGISTRY.register(PostgresStatsCollector(DATABASE_URL))

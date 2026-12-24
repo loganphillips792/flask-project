@@ -80,22 +80,18 @@ def create_app():
     from app.auth import auth
     from app.books import books
     from app.chat import chat, sock
+    from app.docs import docs
     from app.observability import init_observability
     from app.routes import api, health
     from app.session import PeeweeSessionInterface
 
     app.session_interface = PeeweeSessionInterface()
 
-    # Registered before the blueprints so it runs ahead of auth's
-    # before_app_request user loader.
-    @app.before_request
-    def open_connection():
-        db.connect(reuse_if_open=True)
-
     app.register_blueprint(api)
     app.register_blueprint(auth)
     app.register_blueprint(books)
     app.register_blueprint(chat)
+    app.register_blueprint(docs)
     app.register_blueprint(health)
     # Pings keep idle sockets alive through proxies and surface dead clients
     # to the receive() loop instead of leaving them in the broadcast set.
@@ -110,6 +106,8 @@ def create_app():
         db.create_tables(MODELS, safe=True)
         ensure_schema()
 
+    # There is no matching "open" hook: peewee connects on the first query, so
+    # /health and /metrics keep answering while the database is down.
     @app.teardown_request
     def close_connection(exc):
         if not db.is_closed():
@@ -179,6 +177,49 @@ def purge_expired_sessions():
 
 DEMO_PASSWORD = "password"
 
+GENERATED_BOOK_COUNT = 10_000
+# Marks a book as generated. No real ISBN starts with 97999, so these can't
+# collide with a book someone adds by hand.
+GENERATED_ISBN_PREFIX = "97999"
+
+
+def generated_isbn(index):
+    """A stable ISBN-13, with a valid check digit, for the index-th generated book."""
+    digits = f"{GENERATED_ISBN_PREFIX}{index:07d}"
+    total = sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(digits))
+    return f"{digits}{-total % 10}"
+
+
+def seed_generated_books(count=GENERATED_BOOK_COUNT):
+    """Top the catalog up to `count` Faker-generated books.
+
+    Containers seed on every start, so a repeat run has to be cheap and add
+    nothing: ISBNs come from the index rather than Faker, whose output can
+    change between versions, and existing books are left as they are.
+    """
+    from faker import Faker
+
+    existing = Book.select().where(Book.isbn.startswith(GENERATED_ISBN_PREFIX)).count()
+    if existing >= count:
+        return
+
+    fake = Faker("en_US")
+    fake.seed_instance(0)
+    rows = [
+        {
+            "title": fake.catch_phrase().title(),
+            "author": fake.name(),
+            "isbn": generated_isbn(index),
+            "quantity": fake.random_int(1, 5),
+        }
+        for index in range(count)
+    ]
+    # Batched because every statement is logged in full.
+    batch_size = 500
+    with db.atomic():
+        for start in range(0, count, batch_size):
+            Book.insert_many(rows[start:start + batch_size]).on_conflict_ignore().execute()
+
 
 def seed_data():
     from app.models import Role, RoleMembership
@@ -215,3 +256,6 @@ def seed_data():
         # so the seeded quantities show up on a database that predates them.
         obj.quantity = book["quantity"]
         obj.save()
+    # After the demo books, so those keep the lowest ids: POST /api/loans and
+    # k6/writes.js default to the first book.
+    seed_generated_books()

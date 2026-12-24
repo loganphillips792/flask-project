@@ -197,6 +197,44 @@
     }
     a.btn-link:hover { background: #4338ca; }
     .empty { color: #6b7280; font-size: 0.9rem; }
+    /* Text input with a dropdown of matches (the dashboard's book picker). */
+    .combobox { position: relative; }
+    .combobox ul {
+      position: absolute;
+      top: calc(100% - 0.75rem);
+      left: 0;
+      right: 0;
+      z-index: 10;
+      max-height: 260px;
+      overflow-y: auto;
+      margin: 0;
+      padding: 0.35rem 0;
+      list-style: none;
+      background: #fff;
+      border: 1px solid #d0d3d9;
+      border-radius: 8px;
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+    }
+    .combobox li { padding: 0.5rem 0.75rem; font-size: 0.9rem; cursor: pointer; }
+    .combobox li small { display: block; color: #6b7280; }
+    .combobox li:hover, .combobox li[aria-selected=true] { background: #eef2ff; }
+    .combobox li[aria-disabled], .combobox li[aria-disabled] small { color: #9aa0aa; }
+    .combobox li[aria-disabled], .combobox li.message { background: none; cursor: default; }
+    .search { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
+    .search input { flex: 1; min-width: 0; margin-bottom: 0; }
+    .search button.btn-small { padding: 0.65rem 0.9rem; }
+    .pagination, .pagination .pages {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem 1rem;
+    }
+    .pagination {
+      justify-content: space-between;
+      margin-top: 1rem;
+      color: #555;
+      font-size: 0.9rem;
+    }
     /* Locked section: shown to users without permission for the action. */
     .card.locked { background: #fafafb; }
     .card.locked h1 { color: #9aa0aa; }

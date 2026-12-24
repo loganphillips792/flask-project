@@ -1,0 +1,227 @@
+# The JSON API, shown at /docs. tests/test_docs.py fails if an API route is
+# missing from here or a response stops matching its schema.
+openapi: 3.1.0
+info:
+  title: Flask Library API
+  version: "1.0"
+  description: |
+    Loans, book search and a health check for the library app.
+
+    Endpoints with a lock need an **admin** session. [Log in](/login?next=/docs)
+    in this browser first, and "Try it out" then sends your session cookie
+    automatically. The Authorize button isn't needed.
+servers:
+  - url: /
+tags:
+  - name: Loans
+  - name: Books
+  - name: Health
+
+paths:
+  /api/loans:
+    get:
+      tags: [Loans]
+      operationId: getLoans
+      summary: List all loans
+      description: Every loan, oldest first, including returned ones. No login needed.
+      responses:
+        "200":
+          description: All loans
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Loan" }
+    post:
+      tags: [Loans]
+      operationId: createLoan
+      summary: Create a loan
+      description: |
+        Loans one copy of a book to a user, due 14 days later. Leave out
+        `user_id` or `book_id` to use the first user or book.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewLoan" }
+      responses:
+        "201":
+          description: The new loan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Loan" }
+        "302": { $ref: "#/components/responses/LoginRedirect" }
+        "400":
+          description: An id was left out and there are no users or books to default to
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { $ref: "#/components/responses/NotAdmin" }
+        "404":
+          description: No user or book has that id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: User 99 not found }
+        "409":
+          description: Every copy of the book is on loan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: No copies of "Fluent Python" are available }
+
+  /api/loans/{loan_id}:
+    get:
+      tags: [Loans]
+      operationId: getLoan
+      summary: Get one loan
+      description: No login needed.
+      parameters:
+        - name: loan_id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 0 }
+          example: 1
+      responses:
+        "200":
+          description: The loan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Loan" }
+        "404":
+          description: No loan has that id
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: Loan 1 not found }
+
+  /books/search:
+    get:
+      tags: [Books]
+      operationId: searchBooks
+      summary: Search books
+      description: Up to 20 matching books, sorted by title.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: q
+          in: query
+          description: |
+            Matches any part of the title, author or ISBN, ignoring case. ISBNs
+            work with or without hyphens. Leave it out to get the first 20 books.
+          schema: { type: string }
+          example: python
+      responses:
+        "200":
+          description: Matching books
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items: { $ref: "#/components/schemas/Book" }
+        "302": { $ref: "#/components/responses/LoginRedirect" }
+        "403": { $ref: "#/components/responses/NotAdmin" }
+
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Check the app is up
+      description: Doesn't check the database, so it still answers when that is down.
+      responses:
+        "200":
+          description: The app is running
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: Set by logging in at `/login`.
+
+  responses:
+    LoginRedirect:
+      description: Not logged in; redirects to the HTML login page
+    NotAdmin:
+      description: Logged in, but not as an admin (HTML response)
+
+  schemas:
+    NewLoan:
+      type: object
+      properties:
+        user_id: { type: integer }
+        book_id: { type: integer }
+      example: { user_id: 2, book_id: 3 }
+
+    Loan:
+      type: object
+      additionalProperties: false
+      required: [id, user, book, loaned_at, due_date, returned, returned_at]
+      properties:
+        id: { type: integer }
+        user: { $ref: "#/components/schemas/User" }
+        book: { $ref: "#/components/schemas/Book" }
+        loaned_at: { type: string, format: date-time, example: "2026-07-08T12:00:00+00:00" }
+        due_date:
+          type: string
+          format: date
+          description: 14 days after the loan, in the borrower's timezone
+          example: "2026-07-22"
+        returned: { type: boolean, example: false }
+        returned_at:
+          type: [string, "null"]
+          format: date-time
+          description: Null until the book is returned
+          example: null
+
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, role, roles, timezone, time_format]
+      properties:
+        id: { type: integer, example: 2 }
+        name: { type: string, example: Ada Lovelace }
+        email: { type: string, example: ada@example.com }
+        role:
+          type: string
+          description: The main role, which is `admin` for anyone who has it
+          example: librarian
+        roles:
+          type: array
+          items: { type: string }
+          example: [librarian, member]
+        timezone: { type: string, example: UTC }
+        time_format: { type: string, enum: ["12", "24"] }
+
+    Book:
+      type: object
+      additionalProperties: false
+      required: [id, title, author, isbn, quantity, copies_available]
+      properties:
+        id: { type: integer, example: 2 }
+        title: { type: string, example: Fluent Python }
+        author: { type: string, example: Luciano Ramalho }
+        isbn: { type: string, example: "9781492056355" }
+        quantity: { type: integer, description: Copies the library owns, example: 2 }
+        copies_available: { type: integer, minimum: 0, description: Copies not on loan, example: 1 }
+
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, const: ok }
+
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { type: string }

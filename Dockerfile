@@ -10,12 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# /data must exist and be owned by appuser *in the image*: Docker seeds a fresh
-# named volume from the image's ownership. Created by the mount instead, it
-# would be root-owned and create_tables() would fail at startup.
 RUN useradd --create-home --uid 1000 appuser \
-    && mkdir -p /data \
-    && chown appuser:appuser /data \
     && chmod +x /app/docker-entrypoint.sh
 USER appuser
 
@@ -30,7 +25,8 @@ ENTRYPOINT ["/app/docker-entrypoint.sh"]
 #
 # --workers 1 is load-bearing: prometheus_client holds counters in per-process
 # memory, so multiple workers would make /metrics return whichever worker
-# happened to serve the scrape. It also matches SQLite's single-writer model.
+# happened to serve the scrape. Chat broadcasts (app/chat.py)
+# also only reach sockets in the same process.
 # --threads 32: every open chat WebSocket pins a gthread thread for its whole
 # lifetime, so the pool bounds concurrent chatters (plus in-flight requests).
 CMD ["gunicorn", "--bind", "0.0.0.0:5001", "--workers", "1", "--threads", "32", "run:app"]
