@@ -11,7 +11,7 @@ import os
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.flask import FlaskInstrumentor
-from opentelemetry.instrumentation.sqlite3 import SQLite3Instrumentor
+from opentelemetry.instrumentation.psycopg2 import Psycopg2Instrumentor
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -41,7 +41,7 @@ def _configure_tracing(app):
     trace.set_tracer_provider(provider)
 
     FlaskInstrumentor().instrument_app(app, excluded_urls=",".join(EXCLUDED_PATHS))
-    SQLite3Instrumentor().instrument()
+    Psycopg2Instrumentor().instrument()
 
 
 def init_observability(app):

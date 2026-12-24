@@ -11,7 +11,7 @@ export const options = {
   // Keep the session cookie across iterations; see browse.js.
   noCookiesReset: true,
   scenarios: {
-    // Low VU cap: SQLite + one gunicorn worker serializes writes, and finding
+    // Low VU cap: loans for one book serialize on its row lock, and finding
     // that ceiling is the point of this script.
     loan_roundtrip: scenarioFor(5),
   },

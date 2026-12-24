@@ -30,8 +30,8 @@ const PRESETS = {
 };
 
 // Returns the scenario config for the current MODE, with VU counts capped at
-// maxVUs — write-heavy scripts pass a low cap because SQLite + one gunicorn
-// worker serializes writes.
+// maxVUs — write-heavy scripts pass a low cap because they contend for one
+// gunicorn worker and for row locks.
 export function scenarioFor(maxVUs) {
   const preset = PRESETS[MODE];
   if (!preset) {
@@ -55,7 +55,7 @@ export const COMMON_THRESHOLDS = {
   http_req_duration: ['p(95)<500'],
 };
 
-// Sessions are server-side rows in SQLite, so each VU logs in once and reuses
+// Sessions are server-side rows in the database, so each VU logs in once and reuses
 // its cookie jar; logging in every iteration would bloat the session table.
 const loggedIn = {};
 

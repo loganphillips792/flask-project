@@ -1,8 +1,8 @@
 {
-  "uid": "sqlite-metrics",
-  "title": "SQLite",
-  "description": "SQLite query rate, latency and size for the Flask library API.",
-  "tags": ["library", "flask", "sqlite"],
+  "uid": "postgres-metrics",
+  "title": "PostgreSQL",
+  "description": "Database query rate, latency and size for the Flask library API.",
+  "tags": ["library", "flask", "postgres"],
   "timezone": "browser",
   "schemaVersion": 39,
   "version": 1,
@@ -17,7 +17,7 @@
       "id": 1,
       "type": "stat",
       "title": "Query rate",
-      "description": "SQLite queries executed per second over the last minute.",
+      "description": "Database queries executed per second over the last minute.",
       "datasource": { "type": "prometheus", "uid": "prometheus_ds" },
       "gridPos": { "h": 4, "w": 8, "x": 0, "y": 0 },
       "options": {
@@ -53,7 +53,7 @@
       "id": 2,
       "type": "stat",
       "title": "p95 query latency",
-      "description": "95th percentile SQLite query duration over the last 5 minutes.",
+      "description": "95th percentile database query duration over the last 5 minutes.",
       "datasource": { "type": "prometheus", "uid": "prometheus_ds" },
       "gridPos": { "h": 4, "w": 8, "x": 8, "y": 0 },
       "options": {
@@ -91,7 +91,7 @@
       "id": 3,
       "type": "stat",
       "title": "Query errors",
-      "description": "Failed SQLite queries per second over the last 5 minutes.",
+      "description": "Failed database queries per second over the last 5 minutes.",
       "datasource": { "type": "prometheus", "uid": "prometheus_ds" },
       "gridPos": { "h": 4, "w": 8, "x": 16, "y": 0 },
       "options": {
@@ -155,7 +155,7 @@
       "id": 5,
       "type": "timeseries",
       "title": "Query latency percentiles",
-      "description": "p50 / p95 / p99 SQLite query duration.",
+      "description": "p50 / p95 / p99 database query duration.",
       "datasource": { "type": "prometheus", "uid": "prometheus_ds" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
       "options": {
@@ -194,7 +194,7 @@
       "id": 6,
       "type": "timeseries",
       "title": "Queries per HTTP request",
-      "description": "Average SQLite queries executed per HTTP request — watch for N+1 regressions.",
+      "description": "Average database queries executed per HTTP request — watch for N+1 regressions.",
       "datasource": { "type": "prometheus", "uid": "prometheus_ds" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
       "options": {
@@ -260,8 +260,8 @@
     {
       "id": 8,
       "type": "timeseries",
-      "title": "Database file size",
-      "description": "Size of the SQLite main and WAL files on disk.",
+      "title": "Database size",
+      "description": "Size of the database on disk, including indexes.",
       "datasource": { "type": "prometheus", "uid": "prometheus_ds" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
       "options": {
@@ -279,8 +279,8 @@
         {
           "refId": "A",
           "datasource": { "type": "prometheus", "uid": "prometheus_ds" },
-          "expr": "db_file_size_bytes",
-          "legendFormat": "{{file}}"
+          "expr": "db_size_bytes",
+          "legendFormat": "size"
         }
       ]
     },
@@ -315,7 +315,7 @@
       "id": 10,
       "type": "logs",
       "title": "Recent queries",
-      "description": "Every SQLite statement executed, newest first. Logged per query by app/db_metrics.py; SQL shown is the parameterized template.",
+      "description": "Every database statement executed, newest first. Logged per query by app/db_metrics.py; SQL shown is the parameterized template.",
       "datasource": { "type": "loki", "uid": "loki_ds" },
       "gridPos": { "h": 12, "w": 24, "x": 0, "y": 28 },
       "options": {

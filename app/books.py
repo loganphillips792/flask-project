@@ -9,6 +9,7 @@ from flask import (
     current_app,
     flash,
     g,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -17,18 +18,60 @@ from flask import (
 from peewee import IntegrityError
 
 from app.auth import admin_required, role_required
-from app.models import Book, Loan, User, books_with_availability
+from app.models import Book, Loan, User, book_search_filter, books_with_availability
 
 logger = logging.getLogger(__name__)
 
+# Postgres raises on values that don't fit the column, so reject them up front:
+# CharField is VARCHAR(255). The quantity cap is well inside INTEGER's range.
+MAX_TEXT_LEN = 255
+MAX_QUANTITY = 1_000_000
+
+BOOKS_PER_PAGE = 50
+MAX_SUGGESTIONS = 20
+
 books = Blueprint("books", __name__, template_folder="../templates")
+
+
+def search_term():
+    """The request's `q`, cleaned up; empty when there's nothing to search for."""
+    # Postgres text can't hold NUL bytes, so one in the URL would be a 500.
+    return request.args.get("q", "").replace("\x00", "").strip()
 
 
 @books.get("/books")
 @role_required("admin", "librarian")
 def index():
     logger.info(f"user {g.user.email} is viewing all books")
-    return render_template("books.html", books=books_with_availability())
+    search = search_term()
+    query, counted = books_with_availability(), Book.select()
+    if search:
+        query = query.where(book_search_filter(search))
+        counted = counted.where(book_search_filter(search))
+
+    total = counted.count()
+    pages = max(1, -(-total // BOOKS_PER_PAGE))
+    # Clamped rather than a 404, so an old link still lands on a real page.
+    page = min(max(1, request.args.get("page", default=1, type=int)), pages)
+    return render_template(
+        "books.html",
+        books=list(query.paginate(page, BOOKS_PER_PAGE)),
+        search=search,
+        total=total,
+        page=page,
+        pages=pages,
+        first=(page - 1) * BOOKS_PER_PAGE + 1,
+    )
+
+
+@books.get("/books/search")
+@admin_required
+def search():
+    """The first few matching books as JSON, for the dashboard's loan form."""
+    query = books_with_availability()
+    if term := search_term():
+        query = query.where(book_search_filter(term))
+    return jsonify([book.to_dict() for book in query.limit(MAX_SUGGESTIONS)])
 
 
 @books.get("/books/new")
@@ -57,8 +100,11 @@ def create():
     if not (title and author and isbn):
         return reject("Title, author and ISBN are all required.")
 
-    if quantity is None or quantity < 1:
-        return reject("Quantity must be a whole number of 1 or more.")
+    if max(len(title), len(author), len(isbn)) > MAX_TEXT_LEN:
+        return reject(f"Title, author and ISBN can be at most {MAX_TEXT_LEN} characters.")
+
+    if quantity is None or not 1 <= quantity <= MAX_QUANTITY:
+        return reject(f"Quantity must be a whole number from 1 to {MAX_QUANTITY}.")
 
     if Book.get_or_none(Book.isbn == isbn) is not None:
         return reject(f"A book with ISBN {isbn} already exists.")
@@ -126,8 +172,11 @@ def update(book_id):
     if not (title and author and isbn):
         return reject("Title, author and ISBN are all required.")
 
-    if quantity is None or quantity < 1:
-        return reject("Quantity must be a whole number of 1 or more.")
+    if max(len(title), len(author), len(isbn)) > MAX_TEXT_LEN:
+        return reject(f"Title, author and ISBN can be at most {MAX_TEXT_LEN} characters.")
+
+    if quantity is None or not 1 <= quantity <= MAX_QUANTITY:
+        return reject(f"Quantity must be a whole number from 1 to {MAX_QUANTITY}.")
 
     if Book.get_or_none((Book.isbn == isbn) & (Book.id != book.id)) is not None:
         return reject(f"A book with ISBN {isbn} already exists.")

@@ -3,9 +3,6 @@
 __pycache__/
 *.pyc
 *.pyo
-library.db
-library.db-wal
-library.db-shm
 venv/
 .venv/
 .env
@@ -13,3 +10,6 @@ observability/
 compose.yaml
 .DS_Store
 README.md
+tests/
+pytest.ini
+requirements-dev.txt

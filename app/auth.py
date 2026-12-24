@@ -21,8 +21,8 @@ from app.models import (
     Book,
     Loan,
     User,
-    books_with_availability,
     copies_on_loan,
+    lock_book,
 )
 
 logger = logging.getLogger(__name__)
@@ -119,7 +119,8 @@ def dashboard():
         "dashboard.html",
         lucky_number=session.get("lucky_number"),
         users=User.select().order_by(User.name),
-        books=books_with_availability(),
+        # Only whether there are any: the form looks books up via books.search.
+        has_books=Book.select().exists(),
     )
 
 
@@ -135,10 +136,10 @@ def create_dashboard_loan():
         flash("Pick a valid user and book.", "error")
         return redirect(url_for("auth.dashboard"))
 
-    # Check and insert in one transaction. SQLite's deferred transactions still
-    # leave a narrow race under true concurrency — this is a guard, not a
-    # reservation system — but the app is effectively single-writer.
+    # Check and insert in one transaction, holding a lock on the book so a
+    # concurrent request can't loan out the same last copy.
     with db.atomic():
+        book = lock_book(book)
         if copies_on_loan(book) >= book.quantity:
             flash(f'No copies of "{book.title}" are available — all {book.quantity} are on loan.', "error")
             return redirect(url_for("auth.dashboard"))

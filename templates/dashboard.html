@@ -16,27 +16,140 @@
         {% set role_names = current_user.get_role_names()|sort %}
         <span>Only admins can loan out books. Your role{{ 's are' if role_names|length > 1 else ' is' }} <strong>{{ role_names|join(', ') }}</strong>.</span>
       </div>
-    {% elif users and books %}
+    {% elif users and has_books %}
       <form method="post" action="{{ url_for('auth.create_dashboard_loan') }}">
         <label for="user_id">User</label>
         <select id="user_id" name="user_id" required>
           {% for u in users %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}
         </select>
-        <label for="book_id">Book</label>
-        <select id="book_id" name="book_id" required>
-          {# Disabled is a hint only — create_dashboard_loan re-checks server-side. #}
-          {% for b in books %}
-            <option value="{{ b.id }}"{% if b.copies_available == 0 %} disabled{% endif %}>
-              {{ b.title }} ({{ b.copies_available }} left)
-            </option>
-          {% endfor %}
-        </select>
+        <label for="book_search">Book</label>
+        <div class="combobox" data-url="{{ url_for('books.search') }}">
+          <input id="book_search" type="text" placeholder="Search title, author or ISBN"
+                 autocomplete="off" required role="combobox" aria-autocomplete="list"
+                 aria-expanded="false" aria-controls="book_options">
+          <input type="hidden" name="book_id">
+          <ul id="book_options" role="listbox" aria-label="Books" hidden></ul>
+        </div>
         <button type="submit">Create loan</button>
       </form>
     {% else %}
       <p>No users or books yet — run <code>flask --app run init-db</code> to seed test data.</p>
     {% endif %}
   </div>
+
+  {# Book picker: type to search, then click or use the arrow keys and Enter.
+     Only a picked book fills the hidden book_id. #}
+  <script>
+    (function () {
+      var box = document.querySelector('.combobox');
+      if (!box) return;  // non-admins get no form
+      var input = box.querySelector('[role=combobox]');
+      var bookId = box.querySelector('[name=book_id]');
+      var list = box.querySelector('[role=listbox]');
+      var active = -1, timer, request;
+
+      function close() {
+        clearTimeout(timer);
+        if (request) request.abort();
+        list.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+        active = -1;
+      }
+      function show(items) {
+        list.replaceChildren.apply(list, items);
+        list.hidden = false;
+        list.scrollTop = 0;
+        input.setAttribute('aria-expanded', 'true');
+        input.removeAttribute('aria-activedescendant');
+        active = -1;
+      }
+      function message(text) {
+        var li = document.createElement('li');
+        li.className = 'message';
+        li.textContent = text;
+        show([li]);
+      }
+      function setBook(id) {
+        bookId.value = id;
+        input.setCustomValidity(id ? '' : 'Pick a book from the list.');
+      }
+      function option(book, i) {
+        var li = document.createElement('li');
+        li.id = 'book_option_' + i;
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', 'false');
+        // A hint only: create_dashboard_loan re-checks server-side.
+        if (!book.copies_available) li.setAttribute('aria-disabled', 'true');
+        li.textContent = book.title + ' (' + book.copies_available + ' left)';
+        var author = document.createElement('small');
+        author.textContent = book.author;
+        li.append(author);
+        li.addEventListener('click', function () {
+          if (!book.copies_available) return;
+          input.value = book.title;
+          setBook(book.id);
+          close();
+        });
+        return li;
+      }
+      function search() {
+        if (request) request.abort();
+        var current = request = new AbortController();
+        fetch(box.dataset.url + '?q=' + encodeURIComponent(input.value), { signal: current.signal })
+          .then(function (r) {
+            // An expired session redirects to the login page.
+            if (!r.ok || r.redirected) throw new Error('search failed');
+            return r.json();
+          })
+          .then(function (books) {
+            if (current.signal.aborted) return;
+            if (books.length) show(books.map(option));
+            else message('No books match.');
+          })
+          .catch(function () {
+            if (!current.signal.aborted) message('Search failed. Reload the page and try again.');
+          });
+      }
+      function move(step) {
+        var options = list.querySelectorAll('[role=option]:not([aria-disabled])');
+        if (!options.length) return;
+        if (options[active]) options[active].setAttribute('aria-selected', 'false');
+        active = active < 0 && step < 0 ? options.length - 1
+                                        : (active + step + options.length) % options.length;
+        options[active].setAttribute('aria-selected', 'true');
+        options[active].scrollIntoView({ block: 'nearest' });
+        input.setAttribute('aria-activedescendant', options[active].id);
+      }
+
+      setBook('');
+      input.value = '';  // browsers restore the text on reload, but not the pick
+      input.addEventListener('input', function () {
+        setBook('');
+        clearTimeout(timer);
+        timer = setTimeout(search, 200);
+      });
+      input.addEventListener('click', function () {
+        if (list.hidden) { input.select(); search(); }
+      });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (list.hidden) search();
+          else move(e.key === 'ArrowDown' ? 1 : -1);
+        } else if (e.key === 'Enter' && !list.hidden) {
+          e.preventDefault();
+          var selected = list.querySelector('[aria-selected=true]');
+          if (selected) selected.click();
+        } else if (e.key === 'Escape') {
+          close();
+        }
+      });
+      // Keep focus in the input while the list is clicked or scrolled.
+      list.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      input.addEventListener('blur', close);
+    })();
+  </script>
 
   {# Stitch this browser's anonymous $pageview history to the logged-in user, so
      client-side visitor analytics and the server-side user_logged_in event share

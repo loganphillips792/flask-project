@@ -7,6 +7,14 @@
     {% if current_user.is_admin %}
       <a class="btn-link" href="{{ url_for('books.new') }}">Add new book</a>
     {% endif %}
+    <form class="search" method="get" action="{{ url_for('books.index') }}" role="search">
+      <input type="search" name="q" value="{{ search }}"
+             placeholder="Search title, author or ISBN" aria-label="Search books">
+      <button type="submit" class="btn-small">Search</button>
+      {% if search %}
+        <a class="action" href="{{ url_for('books.index') }}">Clear</a>
+      {% endif %}
+    </form>
     {% if books %}
       <table>
         <thead>
@@ -43,6 +51,24 @@
           {% endfor %}
         </tbody>
       </table>
+      <nav class="pagination" aria-label="Pages">
+        <span>{{ '{:,}'.format(first) }}–{{ '{:,}'.format(first + books|length - 1) }} of {{ '{:,}'.format(total) }}</span>
+        {% if pages > 1 %}
+          <span class="pages">
+            {% if page > 1 %}
+              <a class="action" href="{{ url_for('books.index', q=search or none) }}">First</a>
+              <a class="action" rel="prev" href="{{ url_for('books.index', q=search or none, page=page - 1) }}">← Previous</a>
+            {% endif %}
+            <span>Page {{ page }} of {{ pages }}</span>
+            {% if page < pages %}
+              <a class="action" rel="next" href="{{ url_for('books.index', q=search or none, page=page + 1) }}">Next →</a>
+              <a class="action" href="{{ url_for('books.index', q=search or none, page=pages) }}">Last</a>
+            {% endif %}
+          </span>
+        {% endif %}
+      </nav>
+    {% elif search %}
+      <p class="empty">No books match “{{ search }}”.</p>
     {% else %}
       <p class="empty">No books yet — run <code>flask --app run init-db</code> to seed test data.</p>
     {% endif %}

@@ -25,7 +25,8 @@ services:
       # SECRET_KEY deliberately isn't set here: values under `environment:` beat
       # anything in env_file, so hardcoding it would silently shadow the
       # SECRET_KEY in .env. Unset, create_app() falls back to a dev-only default.
-      - LIBRARY_DB_PATH=/data/library.db
+      # The host is the `postgres` service name; host-side tools use localhost.
+      - DATABASE_URL=postgresql://library:library@postgres:5432/library
       - OTEL_SERVICE_NAME=flask-app
       # ${VAR-default} (not :-) so an explicitly empty shell var wins over the
       # default: `OTEL_EXPORTER_OTLP_ENDPOINT= docker compose up --no-deps
@@ -35,12 +36,37 @@ services:
       # Seeds demo users and books before gunicorn starts, so the stack comes up
       # with a working demo login instead of empty tables.
       - SEED_DB=1
-    volumes:
-      # Named volume, not a bind mount: SQLite WAL mode needs an mmap'd -shm
-      # file, which is unreliable over Docker Desktop's filesystem sharing.
-      - library-data:/data
     depends_on:
-      - tempo
+      # create_app() creates tables at startup, so Postgres has to be accepting
+      # connections first, not merely started.
+      postgres:
+        condition: service_healthy
+      tempo:
+        condition: service_started
+    networks:
+      - library-network
+
+  postgres:
+    image: postgres:18
+    environment:
+      # Local development credentials only.
+      - POSTGRES_USER=library
+      - POSTGRES_PASSWORD=library
+      - POSTGRES_DB=library
+    ports:
+      # Loopback only, for `python run.py` and database GUIs on this machine.
+      - '127.0.0.1:5432:5432'
+    volumes:
+      # Postgres 18 images keep data in a versioned directory under this path,
+      # not in /var/lib/postgresql/data like older ones.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: during first-time setup the image runs a temporary server that
+      # only listens on the Unix socket, which would report healthy too early.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'library', '-d', 'library']
+      interval: 2s
+      timeout: 3s
+      retries: 30
     networks:
       - library-network
 
@@ -67,7 +93,7 @@ services:
       - library-network
 
 volumes:
-  library-data:
+  postgres-data:
 
 # Also declared in observability/docker-compose.yml; include merges the two into
 # the one project network. The service name `flask-app` and this network are

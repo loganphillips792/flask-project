@@ -54,8 +54,8 @@ TIME_FORMATS = ["12", "24"]
 def utcnow_naive():
     """Naive UTC now — how every DateTimeField in the app is stored.
 
-    SQLite has no timestamptz, so the convention is: naive values are always
-    UTC, and conversion to a viewer's zone happens only at render time.
+    The columns are TIMESTAMP without a time zone, so the convention is: naive
+    values are always UTC, and conversion to a viewer's zone happens only at render time.
     """
     return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 
@@ -240,6 +240,15 @@ class ChatMessage(BaseModel):
         }
 
 
+def lock_book(book):
+    """Re-read `book` with its row locked until the current transaction ends.
+
+    Loans for one book then queue up behind each other, so two requests can't
+    both count the last copy as free. Must be called inside db.atomic().
+    """
+    return Book.select().where(Book.id == book.id).for_update().get()
+
+
 def books_with_availability():
     """Every book, annotated with `copies_out` — its outstanding loans.
 
@@ -251,8 +260,20 @@ def books_with_availability():
         Book.select(Book, fn.COUNT(Loan.id).alias("copies_out"))
         .join(Loan, JOIN.LEFT_OUTER, on=((Loan.book == Book.id) & (Loan.returned == False)))
         .group_by(Book)
-        .order_by(Book.title)
+        # id breaks ties, so books sharing a title can't shift between pages.
+        .order_by(Book.title, Book.id)
     )
+
+
+def book_search_filter(term):
+    """Match `term` anywhere in the title, author or ISBN, ignoring case."""
+    # contains() escapes % and _, so they match literally.
+    match = Book.title.contains(term) | Book.author.contains(term) | Book.isbn.contains(term)
+    # ISBNs are printed with hyphens but usually stored without them.
+    digits = term.replace("-", "")
+    if digits and digits != term:
+        match |= Book.isbn.contains(digits)
+    return match
 
 
 def copies_on_loan(book):

@@ -3,7 +3,7 @@
 Messages travel over a plain WebSocket (flask-sock) and are persisted to the
 ChatMessage table, so the room survives restarts. Broadcast is an in-process
 set of open sockets — complete only because gunicorn runs a single worker
-(already load-bearing for prometheus and SQLite); a second worker would
+(already load-bearing for prometheus); a second worker would
 silently split the room into per-process islands.
 """
 
